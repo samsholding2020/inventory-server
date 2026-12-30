@@ -20,15 +20,15 @@ const mappings = [
     baseSku: "7577",
     caseSku: "7577case/72",
     unitsPerCase: 72,
-    baseInventoryItemId: "base-7577",
-    caseInventoryItemId: "case-7577",
+    baseInventoryItemId: "102",
+    caseInventoryItemId: "101",
   },
   {
     baseSku: "29991",
     caseSku: "29991case/50",
     unitsPerCase: 50,
-    baseInventoryItemId: "base-29991",
-    caseInventoryItemId: "case-29991",
+    baseInventoryItemId: "104",
+    caseInventoryItemId: "103",
   },
 ];
 
@@ -36,14 +36,22 @@ describe("previewBatchConversions", () => {
   it("summarizes case-to-base and base-to-case actions", async () => {
     const result = await previewBatchConversions({
       gateway: gateway({
-        "case-7577": 5,
-        "base-7577": -10,
-        "case-29991": 0,
-        "base-29991": 121,
+        "101": 5,
+        "102": 0,
+        "103": 0,
+        "104": 121,
       }),
       store: new MemoryPreviewStore(),
-      shopDomain: "sam-nail-supply.myshopify.com",
-      locationId: "79814754495",
+      requestedBy: "tester",
+      binding: {
+        shopDomain: "test-shop.myshopify.com",
+        locationId: "1",
+        connectPosLocation: "A",
+        verified: true,
+        mappings,
+      },
+      shopDomain: "test-shop.myshopify.com",
+      locationId: "1",
       mappings,
     });
 
@@ -59,16 +67,24 @@ describe("previewBatchConversions", () => {
   it("blocks an item that exceeds the unit adjustment limit", async () => {
     const result = await previewBatchConversions({
       gateway: gateway({
-        "case-7577": 10,
-        "base-7577": -500,
-        "case-29991": 0,
-        "base-29991": 1,
+        "101": 10,
+        "102": 0,
+        "103": 0,
+        "104": 1,
       }),
       store: new MemoryPreviewStore(),
-      shopDomain: "sam-nail-supply.myshopify.com",
-      locationId: "79814754495",
+      requestedBy: "tester",
+      binding: {
+        shopDomain: "test-shop.myshopify.com",
+        locationId: "1",
+        connectPosLocation: "A",
+        verified: true,
+        mappings,
+      },
+      shopDomain: "test-shop.myshopify.com",
+      locationId: "1",
       mappings,
-      policy: { maxAbsoluteUnitDeltaPerItem: 200 },
+      policy: { maxAbsoluteUnitDeltaPerItem: 50 },
     });
 
     expect(result.blocked).toHaveLength(1);
@@ -81,8 +97,16 @@ describe("previewBatchConversions", () => {
       previewBatchConversions({
         gateway: gateway({}),
         store: new MemoryPreviewStore(),
-        shopDomain: "sam-nail-supply.myshopify.com",
-        locationId: "79814754495",
+        requestedBy: "tester",
+        binding: {
+          shopDomain: "test-shop.myshopify.com",
+          locationId: "1",
+          connectPosLocation: "A",
+          verified: true,
+          mappings,
+        },
+        shopDomain: "test-shop.myshopify.com",
+        locationId: "1",
         mappings,
         policy: { maxMappingsPerRun: 1 },
       }),

@@ -1,3 +1,4 @@
+import { consumePermit } from "./conversion-service.js";
 import type { InventoryGateway } from "./conversion-service.js";
 import type { ShopifyAdjustmentPlan } from "./shopify-adjustment.js";
 
@@ -47,7 +48,10 @@ function numericId(gid: string): string {
 }
 
 export class ShopifyGraphqlGateway implements InventoryGateway {
-  constructor(private readonly transport: ShopifyGraphqlTransport) {}
+  constructor(
+    private readonly transport: ShopifyGraphqlTransport,
+    private readonly shopDomain = "",
+  ) {}
 
   async readAvailable(
     locationId: string,
@@ -81,6 +85,7 @@ export class ShopifyGraphqlGateway implements InventoryGateway {
   }
 
   async apply(plan: ShopifyAdjustmentPlan): Promise<{ transactionId: string }> {
+    consumePermit(plan, this.shopDomain);
     const data = await this.transport.request<{
       inventoryAdjustQuantities: {
         inventoryAdjustmentGroup: null | {

@@ -1,7 +1,5 @@
 export type ConversionAction =
-  | "CASE_TO_BASE"
-  | "BASE_TO_CASE"
-  | "NO_CONVERSION";
+  "CASE_TO_BASE" | "BASE_TO_CASE" | "NO_CONVERSION";
 
 export interface UnitMapping {
   baseSku: string;
@@ -32,7 +30,7 @@ export interface ConversionResult {
 }
 
 function assertInteger(name: string, value: number): void {
-  if (!Number.isInteger(value)) {
+  if (!Number.isSafeInteger(value)) {
     throw new Error(`${name} must be an integer.`);
   }
 }
@@ -51,6 +49,14 @@ export function calculateUnitConversion({
   assertInteger("minimumBaseUnits", minimumBaseUnits);
   assertInteger("minimumCaseUnits", minimumCaseUnits);
 
+  if (caseQty < 0 || baseQty < 0) {
+    throw new Error(
+      "Negative inventory requires investigation and a physical count.",
+    );
+  }
+  if (!Number.isSafeInteger(caseQty * unitsPerCase + baseQty)) {
+    throw new Error("Inventory exceeds safe integer range.");
+  }
   if (unitsPerCase <= 0) {
     throw new Error("unitsPerCase must be greater than zero.");
   }
@@ -61,9 +67,7 @@ export function calculateUnitConversion({
   // Match the spreadsheet rule: open enough cases to restore at least one
   // base unit, while never reducing cases below the configured reserve.
   if (baseQty < minimumBaseUnits && caseQty > minimumCaseUnits) {
-    const casesNeeded = Math.ceil(
-      (minimumBaseUnits - baseQty) / unitsPerCase,
-    );
+    const casesNeeded = Math.ceil((minimumBaseUnits - baseQty) / unitsPerCase);
     const availableCases = caseQty - minimumCaseUnits;
     const casesToOpen = Math.min(casesNeeded, availableCases);
 
