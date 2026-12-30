@@ -1,17 +1,16 @@
-import type { UnitMapping } from "./conversion.js";
 import {
   previewConversion,
   type ConversionPreview,
-  type InventoryGateway,
-  type PreviewStore,
+  type PreviewRequest,
 } from "./conversion-service.js";
+import type { UnitMapping } from "./conversion.js";
+import { duplicates, identityKeys } from "./safety.js";
 
 export interface BatchSafetyPolicy {
   maxMappingsPerRun?: number;
   maxCasesConvertedPerItem?: number;
   maxAbsoluteUnitDeltaPerItem?: number;
 }
-
 export interface BatchPreviewResult {
   previews: ConversionPreview[];
   blocked: Array<{ caseSku: string; reason: string }>;
@@ -24,63 +23,36 @@ export interface BatchPreviewResult {
     baseToCase: number;
   };
 }
-
-export async function previewBatchConversions(args: {
-  gateway: InventoryGateway;
-  store: PreviewStore;
-  shopDomain: string;
-  locationId: string;
-  mappings: UnitMapping[];
-  allowBaseToCaseWhenCasesExist?: boolean;
-  policy?: BatchSafetyPolicy;
-}): Promise<BatchPreviewResult> {
+export async function previewBatchConversions(
+  args: Omit<PreviewRequest, "mapping" | "policy"> & {
+    mappings: UnitMapping[];
+    policy?: BatchSafetyPolicy;
+  },
+): Promise<BatchPreviewResult> {
   const maxMappings = args.policy?.maxMappingsPerRun ?? 5000;
-  if (args.mappings.length > maxMappings) {
-    throw new Error(`Batch contains ${args.mappings.length} mappings; maximum is ${maxMappings}.`);
-  }
-
+  if (
+    !Number.isSafeInteger(maxMappings) ||
+    maxMappings < 0 ||
+    args.mappings.length > maxMappings
+  )
+    throw new Error(
+      `Batch contains ${args.mappings.length} mappings; maximum is ${maxMappings}.`,
+    );
   const previews: ConversionPreview[] = [];
-  const blocked: Array<{ caseSku: string; reason: string }> = [];
-
+  const blocked: BatchPreviewResult["blocked"] = [];
+  const repeated = duplicates(args.mappings);
   for (const mapping of args.mappings) {
     try {
-      const preview = await previewConversion({
-        gateway: args.gateway,
-        store: args.store,
-        shopDomain: args.shopDomain,
-        locationId: args.locationId,
-        mapping,
-        allowBaseToCaseWhenCasesExist: args.allowBaseToCaseWhenCasesExist,
-      });
-
-      const caseLimit = args.policy?.maxCasesConvertedPerItem;
-      const unitLimit = args.policy?.maxAbsoluteUnitDeltaPerItem;
-      const unitDelta = Math.abs(preview.newBaseQty - preview.baseQty);
-
-      if (caseLimit !== undefined && preview.casesConverted > caseLimit) {
-        blocked.push({
-          caseSku: mapping.caseSku,
-          reason: `Requires ${preview.casesConverted} cases; safety limit is ${caseLimit}.`,
-        });
-        continue;
-      }
-      if (unitLimit !== undefined && unitDelta > unitLimit) {
-        blocked.push({
-          caseSku: mapping.caseSku,
-          reason: `Base-unit adjustment ${unitDelta} exceeds safety limit ${unitLimit}.`,
-        });
-        continue;
-      }
-
-      previews.push(preview);
+      if (identityKeys(mapping).some((key) => repeated.has(key)))
+        throw new Error("Duplicate SKU or inventory item in batch.");
+      previews.push(await previewConversion({ ...args, mapping }));
     } catch (error) {
       blocked.push({
         caseSku: mapping.caseSku,
-        reason: error instanceof Error ? error.message : String(error),
+        reason: error instanceof Error ? error.message : "Preview failed.",
       });
     }
   }
-
   return {
     previews,
     blocked,

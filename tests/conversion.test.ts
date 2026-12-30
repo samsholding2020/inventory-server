@@ -2,26 +2,47 @@ import { describe, expect, it } from "vitest";
 import { calculateUnitConversion } from "../src/conversion.js";
 
 describe("calculateUnitConversion", () => {
-  it("opens one case to restore negative base inventory", () => {
-    expect(
+  it("blocks negative stock pending investigation", () => {
+    expect(() =>
       calculateUnitConversion({ caseQty: 5, baseQty: -3, unitsPerCase: 12 }),
-    ).toMatchObject({
-      action: "CASE_TO_BASE",
-      newCaseQty: 4,
-      newBaseQty: 9,
-      casesConverted: 1,
-    });
+    ).toThrow("Negative");
+    expect(() =>
+      calculateUnitConversion({ caseQty: -1, baseQty: 12, unitsPerCase: 12 }),
+    ).toThrow("Negative");
   });
-
-  it("opens multiple cases when required", () => {
+  it("opens multiple cases when the minimum requires it", () => {
     expect(
-      calculateUnitConversion({ caseQty: 10, baseQty: -80, unitsPerCase: 24 }),
+      calculateUnitConversion({
+        caseQty: 10,
+        baseQty: 0,
+        minimumBaseUnits: 81,
+        unitsPerCase: 24,
+      }),
     ).toMatchObject({
       action: "CASE_TO_BASE",
       newCaseQty: 6,
-      newBaseQty: 16,
+      newBaseQty: 96,
       casesConverted: 4,
     });
+  });
+  for (const size of [4, 6, 12]) {
+    it("conserves units in both directions for pack " + size, () => {
+      for (const cases of [0, 1, 3])
+        for (const units of [0, 1, 7, 24, 75]) {
+          const r = calculateUnitConversion({
+            caseQty: cases,
+            baseQty: units,
+            unitsPerCase: size,
+          });
+          expect(r.newCaseQty * size + r.newBaseQty).toBe(cases * size + units);
+        }
+    });
+  }
+  it("leaves zero stock unchanged", () => {
+    expect(
+      calculateUnitConversion({ caseQty: 0, baseQty: 0, unitsPerCase: 6 })
+        .action,
+    ).toBe("NO_CONVERSION");
   });
 
   it("creates cases and retains one base unit", () => {
